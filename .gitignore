@@ -1,0 +1,18 @@
+# Generated / OS files
+.DS_Store
+Thumbs.db
+
+# Compiled binaries
+*.exe
+*.out
+*.o
+*.so
+*.dylib
+exp
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
