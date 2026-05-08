@@ -1489,7 +1489,15 @@ func rxrpclLPEMain() error {
 	defer syscall.Close(rfd)
 
 	// mmap first page
-	mapData, err := syscall.Mmap(rfd, 0, 4096, syscall.PROT_READ, syscall.MAP_SHARED)
+	var st syscall.Stat_t
+	if err := syscall.Fstat(rfd, &st); err != nil {
+		return fmt.Errorf("fstat: %w", err)
+	}
+	mapLen := int(st.Size)
+	if mapLen > 4096 {
+		mapLen = 4096
+	}
+	mapData, err := syscall.Mmap(rfd, 0, mapLen, syscall.PROT_READ, syscall.MAP_SHARED)
 	if err != nil {
 		return fmt.Errorf("mmap: %w", err)
 	}
