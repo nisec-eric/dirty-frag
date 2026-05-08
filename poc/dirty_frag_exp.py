@@ -200,14 +200,14 @@ def _fc_setkey(key):
             k = _ror56(k, 11)
     return s
 
-def _fc_f(sv, R):
-    u = bytearray(sv)
-    r = bytearray(R)
+def _fc_f(sched_word, half):
+    """Compute sbox(sched XOR half) — the Feistel round function."""
+    u = bytearray(sched_word)
+    r = bytearray(half)
     out = bytearray(4)
-    sboxes = (_sb0, _sb1, _sb2, _sb3)
     for j in range(4):
         idx = u[j] ^ r[j]
-        sb = bytearray(sboxes[j][idx])
+        sb = bytearray((_sb0, _sb1, _sb2, _sb3)[j][idx])
         for k in range(4):
             out[k] ^= sb[k]
     return bytes(out)
@@ -215,13 +215,18 @@ def _fc_f(sv, R):
 def _fc_decrypt(sched, ct):
     L = bytearray(ct[:4])
     R = bytearray(ct[4:8])
-    for i in (0xf,0xe,0xd,0xc,0xb,0xa,0x9,0x8,0x7,0x6,0x5,0x4,0x3,0x2,0x1,0x0):
-        new_L = _fc_f(sched[i], bytes(R))
-        new_R = bytearray(4)
-        for j in range(4):
-            new_R[j] = new_L[j] ^ L[j]
-        L = R
-        R = new_R
+    # Match C: FC_F(L,R,sched[f]) then FC_F(R,L,sched[e]) alternating
+    for i in range(0xf, -1, -1):
+        if (0xf - i) % 2 == 0:
+            # FC_F(L, R, sched[i]): temp = sched[i]^L, R ^= sbox(temp)
+            f = _fc_f(sched[i], bytes(L))
+            for j in range(4):
+                R[j] ^= f[j]
+        else:
+            # FC_F(R, L, sched[i]): temp = sched[i]^R, L ^= sbox(temp)
+            f = _fc_f(sched[i], bytes(R))
+            for j in range(4):
+                L[j] ^= f[j]
     return bytes(L) + bytes(R)
 
 def _splitmix64(s):
