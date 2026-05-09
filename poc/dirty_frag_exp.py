@@ -174,60 +174,47 @@ _S3 = bytes([
     0xd8,0xe1,0x73,0xdb,0xad,0xc8,0xc9,0xa9,0xa1,0xc2,0xc5,0xe3,0xba,0xfc,0x0e,0x25,
 ])
 
-_sb0: list[bytes] = [b'\x00\x00\x00\x00']*256
-_sb1: list[bytes] = [b'\x00\x00\x00\x00']*256
-_sb2: list[bytes] = [b'\x00\x00\x00\x00']*256
-_sb3: list[bytes] = [b'\x00\x00\x00\x00']*256
+_sb0i = [0]*256
+_sb1i = [0]*256
+_sb2i = [0]*256
+_sb3i = [0]*256
 
 def _fcrypt_init():
     for i in range(256):
-        _sb0[i] = struct.pack(">I", _S0[i] << 3)
-        _sb1[i] = struct.pack(">I", ((_S1[i] & 0x1f) << 27) | (_S1[i] >> 5))
-        _sb2[i] = struct.pack(">I", _S2[i] << 11)
-        _sb3[i] = struct.pack(">I", _S3[i] << 19)
+        _sb0i[i] = _htobe32((_S0[i] << 3) & 0xFFFFFFFF)
+        _sb1i[i] = _htobe32((((_S1[i] & 0x1f) << 27) | (_S1[i] >> 5)) & 0xFFFFFFFF)
+        _sb2i[i] = _htobe32((_S2[i] << 11) & 0xFFFFFFFF)
+        _sb3i[i] = _htobe32((_S3[i] << 19) & 0xFFFFFFFF)
 
 def _ror56(k, n):
     return ((k >> n) | ((k & ((1 << n) - 1)) << (56 - n))) & 0xFFFFFFFFFFFFFFFF
+
+def _htobe32(v):
+    return ((v & 0xFF) << 24) | (((v >> 8) & 0xFF) << 16) | (((v >> 16) & 0xFF) << 8) | ((v >> 24) & 0xFF)
 
 def _fc_setkey(key):
     k = 0
     for b in key:
         k = ((k << 7) | (b >> 1)) & 0xFFFFFFFFFFFFFFFF
-    s = []
+    s = [0]*16
     for i in range(16):
-        s.append(struct.pack(">I", k & 0xFFFFFFFF))
+        s[i] = _htobe32(k & 0xFFFFFFFF)
         if i < 15:
             k = _ror56(k, 11)
     return s
 
-def _fc_f(sched_word, half):
-    """Compute sbox(sched XOR half) — the Feistel round function."""
-    u = bytearray(sched_word)
-    r = bytearray(half)
-    out = bytearray(4)
-    for j in range(4):
-        idx = u[j] ^ r[j]
-        sb = bytearray((_sb0, _sb1, _sb2, _sb3)[j][idx])
-        for k in range(4):
-            out[k] ^= sb[k]
-    return bytes(out)
-
 def _fc_decrypt(sched, ct):
-    L = bytearray(ct[:4])
-    R = bytearray(ct[4:8])
-    # Match C: FC_F(L,R,sched[f]) then FC_F(R,L,sched[e]) alternating
-    for i in range(0xf, -1, -1):
-        if (0xf - i) % 2 == 0:
-            # FC_F(L, R, sched[i]): temp = sched[i]^L, R ^= sbox(temp)
-            f = _fc_f(sched[i], bytes(L))
-            for j in range(4):
-                R[j] ^= f[j]
+    L = struct.unpack("<I", ct[:4])[0]
+    R = struct.unpack("<I", ct[4:8])[0]
+    sb0, sb1, sb2, sb3 = _sb0i, _sb1i, _sb2i, _sb3i
+    for si in (0xf,0xe,0xd,0xc,0xb,0xa,0x9,0x8,0x7,0x6,0x5,0x4,0x3,0x2,0x1,0x0):
+        if si & 1 == 1:
+            x = sched[si] ^ L
+            R ^= sb0[x & 0xFF] ^ sb1[(x >> 8) & 0xFF] ^ sb2[(x >> 16) & 0xFF] ^ sb3[(x >> 24) & 0xFF]
         else:
-            # FC_F(R, L, sched[i]): temp = sched[i]^R, L ^= sbox(temp)
-            f = _fc_f(sched[i], bytes(R))
-            for j in range(4):
-                L[j] ^= f[j]
-    return bytes(L) + bytes(R)
+            x = sched[si] ^ R
+            L ^= sb0[x & 0xFF] ^ sb1[(x >> 8) & 0xFF] ^ sb2[(x >> 16) & 0xFF] ^ sb3[(x >> 24) & 0xFF]
+    return struct.pack("<II", L, R)
 
 def _splitmix64(s):
     s = (s + 0x9E3779B97F4A7C15) & 0xFFFFFFFFFFFFFFFF
@@ -243,17 +230,61 @@ def _chk_pc(P):
             all(P[i] not in (0x3a, 0x00, 0x0a) for i in range(2, 7)))
 
 def _find_K(C, max_iters, check, seed_init, label):
-    seed = seed_init
+    seed = seed_init & 0xFFFFFFFFFFFFFFFF
     t0 = time.monotonic()
+    cL = struct.unpack("<I", C[:4])[0]
+    cR = struct.unpack("<I", C[4:8])[0]
+    sb0, sb1, sb2, sb3 = _sb0i, _sb1i, _sb2i, _sb3i
+    htobe = _htobe32
+    ror56 = _ror56
+    M = 0xFFFFFFFFFFFFFFFF
+    M32 = 0xFFFFFFFF
     for it in range(max_iters):
-        r, seed = _splitmix64(seed)
-        K = struct.pack("<Q", r)
-        P = _fc_decrypt(_fc_setkey(K), C)
+        seed = (seed + 0x9E3779B97F4A7C15) & M
+        z = ((seed ^ (seed >> 30)) * 0xBF58476D1CE4E5B9) & M
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & M
+        r = z ^ (z >> 31)
+        kb = struct.pack("<Q", r)
+        k = (((((((kb[0]>>1)<<7|(kb[1]>>1))<<7|(kb[2]>>1))<<7|(kb[3]>>1))<<7|(kb[4]>>1))<<7|(kb[5]>>1))<<7|(kb[6]>>1))<<7|(kb[7]>>1)
+        s0 = htobe(k & M32); k = ror56(k, 11)
+        s1 = htobe(k & M32); k = ror56(k, 11)
+        s2 = htobe(k & M32); k = ror56(k, 11)
+        s3 = htobe(k & M32); k = ror56(k, 11)
+        s4 = htobe(k & M32); k = ror56(k, 11)
+        s5 = htobe(k & M32); k = ror56(k, 11)
+        s6 = htobe(k & M32); k = ror56(k, 11)
+        s7 = htobe(k & M32); k = ror56(k, 11)
+        s8 = htobe(k & M32); k = ror56(k, 11)
+        s9 = htobe(k & M32); k = ror56(k, 11)
+        sA = htobe(k & M32); k = ror56(k, 11)
+        sB = htobe(k & M32); k = ror56(k, 11)
+        sC = htobe(k & M32); k = ror56(k, 11)
+        sD = htobe(k & M32); k = ror56(k, 11)
+        sE = htobe(k & M32); k = ror56(k, 11)
+        sF = htobe(k & M32)
+        L, R = cL, cR
+        x=sF^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=sE^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=sD^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=sC^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=sB^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=sA^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s9^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s8^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s7^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s6^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s5^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s4^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s3^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s2^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s1^L; R^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        x=s0^R; L^=sb0[x&0xFF]^sb1[(x>>8)&0xFF]^sb2[(x>>16)&0xFF]^sb3[(x>>24)&0xFF]
+        P = struct.pack("<II", L, R)
         if check(P):
             dt = time.monotonic() - t0
             LOG("%s found after %d iters %.2fs (%.2fM/s) K=%s P=%s", label, it, dt,
-                it/dt/1e6, K.hex(), P.hex())
-            return K, P
+                it/dt/1e6, kb.hex(), P.hex())
+            return kb, P
         if it > 0 and (it & 0x3ffffff) == 0:
             dt = time.monotonic() - t0
             DBG("[%s %.1fs] iter=%d (%.2fM/s)", label, dt, it, it/dt/1e6)
