@@ -64,8 +64,7 @@ Running exploit code against systems you do not own or have explicit written aut
 └── poc/
     ├── README.md                      ← PoC usage guide (Chinese)
     ├── exp.c                          ← Official PoC from V4bel/dirtyfrag
-    ├── dirty_frag_exp.py              ← Python 3 reimplementation
-    ├── dirty_frag_exp.go              ← Go reimplementation
+    ├── dirty_frag_exp.py              ← Python 3 reimplementation (ESP variant only)
     ├── check_vulnerable.py            ← Vulnerability scanner
     └── mitigate.sh                    ← One-click mitigation script
 ```
@@ -130,13 +129,10 @@ gcc -O0 -Wall -o exp poc/exp.c -lutil && ./exp
 ./exp --force-rxrpc    # Only attempt RxRPC path
 ./exp --verbose        # Verbose output
 
-# Python 3 (3.10+)
+# Python 3 (3.10+) — ESP variant only
 python3 poc/dirty_frag_exp.py
-python3 poc/dirty_frag_exp.py --force-rxrpc -v
-
-# Go (1.21+)
-go run poc/dirty_frag_exp.go
-go build -o dirty_frag_exp poc/dirty_frag_exp.go && ./dirty_frag_exp -force-esp
+python3 poc/dirty_frag_exp.py --force-esp
+python3 poc/dirty_frag_exp.py -v
 ```
 
 ### How it works
@@ -238,7 +234,7 @@ Detailed exploit mechanism analysis covering:
 
 Contributions welcome:
 
-- Additional PoC implementations (Python, Go, Rust)
+- Additional PoC implementations (Rust, etc.)
 - Distribution-specific test results
 - Detection rules (Snort, Suricata, YARA, Sigma)
 - Translations of documentation

@@ -30,27 +30,14 @@
 - 检查目标文件可读性（/usr/bin/su、/etc/passwd）
 
 ### dirty_frag_exp.py
-Python 3 重实现 PoC，功能与 exp.c 完全一致。
+Python 3 重实现 PoC，仅实现 xfrm-ESP 变体。
 - 语言：Python 3.10+（需要 `os.splice`）
-- 功能：链式利用 xfrm-ESP + RxRPC 两个变体获取 root 权限
+- 功能：利用 xfrm-ESP 变体获取 root 权限
 - 依赖：仅标准库（ctypes, struct, socket, mmap, termios, pty）
 - 运行：`python3 dirty_frag_exp.py`
 - 选项：
   - `--force-esp` — 仅尝试 xfrm-ESP 路径
-  - `--force-rxrpc` — 仅尝试 RxRPC 路径
   - `--verbose` / `-v` — 详细输出
-
-### dirty_frag_exp.go
-Go 语言重实现 PoC，功能与 exp.c 完全一致。
-- 语言：Go 1.21+
-- 功能：链式利用 xfrm-ESP + RxRPC 两个变体获取 root 权限
-- 依赖：仅 Go 标准库
-- 编译：`go build -o dirty_frag_exp dirty_frag_exp.go`
-- 运行：`go run dirty_frag_exp.go` 或编译后 `./dirty_frag_exp`
-- 选项：
-  - `-force-esp` — 仅尝试 xfrm-ESP 路径
-  - `-force-rxrpc` — 仅尝试 RxRPC 路径
-  - `-v` — 详细输出
 
 ### mitigate.sh
 一键缓解脚本（需要 root 权限）。
@@ -91,18 +78,10 @@ gcc -O0 -Wall -o exp exp.c -lutil
 ./exp --force-rxrpc            # 仅 RxRPC
 DIRTYFRAG_VERBOSE=1 ./exp -v  # 详细模式
 
-# === Python 版本 ===
-python3 dirty_frag_exp.py                # 自动选择最佳变体
-python3 dirty_frag_exp.py --force-esp    # 仅 ESP
-python3 dirty_frag_exp.py --force-rxrpc  # 仅 RxRPC
+# === Python 版本（仅 ESP 变体）===
+python3 dirty_frag_exp.py                # 运行 ESP 变体
+python3 dirty_frag_exp.py --force-esp    # 显式指定 ESP
 python3 dirty_frag_exp.py -v             # 详细模式
-
-# === Go 版本 ===
-go run dirty_frag_exp.go                 # 自动选择最佳变体
-go build -o dirty_frag_exp && ./dirty_frag_exp  # 编译后运行
-./dirty_frag_exp -force-esp              # 仅 ESP
-./dirty_frag_exp -force-rxrpc            # 仅 RxRPC
-./dirty_frag_exp -v                      # 详细模式
 ```
 
 ## 技术细节

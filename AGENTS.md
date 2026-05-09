@@ -16,8 +16,7 @@ Dirty Frag security research repository. Documents and analyzes a Linux kernel u
 │   └── exploit-walkthrough.md # Detailed exploit walkthrough (1273 lines, Chinese)
 ├── poc/                     # Exploit code + tools
 │   ├── exp.c                # Official PoC (1951 lines, from V4bel/dirtyfrag)
-│   ├── dirty_frag_exp.py    # Python 3 reimplementation (878 lines)
-│   ├── dirty_frag_exp.go    # Go reimplementation (1958 lines)
+│   ├── dirty_frag_exp.py    # Python 3 reimplementation (391 lines, ESP variant only)
 │   ├── check_vulnerable.py  # Vulnerability scanner
 │   ├── mitigate.sh          # Module blacklist mitigation
 │   └── README.md            # PoC usage guide (Chinese)
@@ -32,8 +31,7 @@ Dirty Frag security research repository. Documents and analyzes a Linux kernel u
 | Understand the vulnerability | `docs/analysis-report.md` | Root cause, variants, affected versions, remediation |
 | Read exploit mechanism | `docs/exploit-walkthrough.md` | Detailed ESP + RxRPC exploit flow analysis |
 | Run the exploit | `poc/exp.c` | Official PoC, gcc -O0 -Wall -o exp exp.c -lutil |
-| Run the exploit (Python) | `poc/dirty_frag_exp.py` | Python 3.10+, `python3 dirty_frag_exp.py` |
-| Run the exploit (Go) | `poc/dirty_frag_exp.go` | Go 1.21+, `go run dirty_frag_exp.go` |
+| Run the exploit (Python) | `poc/dirty_frag_exp.py` | Python 3.10+, ESP variant only, `python3 dirty_frag_exp.py` |
 | Check if vulnerable | `poc/check_vulnerable.py` | Module status, namespace, socket checks |
 | Mitigate | `poc/mitigate.sh` | Blacklist esp4/esp6/rxrpc modules |
 
@@ -67,18 +65,10 @@ gcc -O0 -Wall -o exp poc/exp.c -lutil
 ./exp --force-rxrpc
 DIRTYFRAG_VERBOSE=1 ./exp -v
 
-# Run exploit (Python)
+# Run exploit (Python, ESP variant only)
 python3 poc/dirty_frag_exp.py
 python3 poc/dirty_frag_exp.py --force-esp
-python3 poc/dirty_frag_exp.py --force-rxrpc
 python3 poc/dirty_frag_exp.py -v
-
-# Run exploit (Go)
-go run poc/dirty_frag_exp.go
-go build -o dirty_frag_exp poc/dirty_frag_exp.go && ./dirty_frag_exp
-./dirty_frag_exp -force-esp
-./dirty_frag_exp -force-rxrpc
-./dirty_frag_exp -v
 
 # Check vulnerability
 python3 poc/check_vulnerable.py
